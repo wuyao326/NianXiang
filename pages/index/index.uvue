@@ -1,0 +1,281 @@
+<template>
+  <view class="app-container">
+    
+    <view class="header-section">
+      <view class="location-box">
+        <text class="location-icon">📍</text>
+        <picker mode="selector" :range="availableCities" @change="onCityChange">
+          <view class="city-selector">
+            <text class="location-text">当前城市：{{ currentCity }}</text>
+            <text class="arrow-down">▼</text>
+          </view>
+        </picker>
+      </view>
+      <view class="search-bar">
+        <text class="search-placeholder">🔍 搜索老街记忆、特色店铺...</text>
+      </view>
+    </view>
+
+    <view class="main-content">
+      
+      <scroll-view class="left-category-nav" scroll-y="true">
+        <view 
+          v-for="(street, index) in currentStreets" 
+          :key="index"
+          :class="['nav-item', activeStreetIndex == index ? 'nav-item-active' : '']"
+          @click="switchStreet(index)"
+        >
+          <text :class="['nav-text', activeStreetIndex == index ? 'nav-text-active' : '']">{{ street }}</text>
+        </view>
+      </scroll-view>
+
+      <scroll-view class="right-product-grid" scroll-y="true">
+        <view class="promo-banner">
+          <text class="promo-title">【{{ currentCity }} · {{ currentStreets[activeStreetIndex] || '' }}】</text>
+          <text class="promo-subtitle">总有一家老店，封存着你离家那天的味道</text>
+        </view>
+
+        <view class="grid-container">
+          <view class="shop-card" v-for="(shop, index) in filteredShops" :key="index">
+            <view class="shop-image-placeholder">
+              <text class="image-text">🏡 老字号</text>
+            </view>
+            
+            <view class="shop-info-box">
+              <text class="shop-name">{{ shop.name }}</text>
+              <text class="shop-story">“{{ shop.story }}”</text>
+              
+              <view v-if="shop.audioUrl" class="voice-badge" @click.stop="playVoice(shop.audioUrl, shop.speaker)">
+                <text class="voice-icon">🔊</text>
+                <text class="voice-text">{{ shop.speaker }}说方言</text>
+              </view>
+              
+              <view class="tag-row">
+                <text class="goods-tag" v-for="(tag, tIdx) in shop.tags" :key="tIdx">{{ tag }}</text>
+              </view>
+              
+              <view class="price-buy-row">
+                <text class="shipping-tip">顺丰直发</text>
+                <view class="add-cart-btn" @click="enterShop(shop.name)">
+                  <text class="add-icon">进店</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+        
+        <view class="empty-state" v-if="filteredShops.length === 0">
+          <text class="empty-text">正在极速收录该街道老店中...</text>
+        </view>
+      </scroll-view>
+      
+    </view>
+
+    <view class="bottom-cart-bar">
+      <view class="cart-left">
+        <text class="cart-emoji">✉️</text>
+        <view class="cart-price-info">
+          <text class="total-price">游子特快专线</text>
+          <text class="delivery-tip">听听家乡话 · 品品家乡味</text>
+        </view>
+      </view>
+      <button class="checkout-btn" @click="contactAdmin">
+        <text class="checkout-text">反馈想吃的店</text>
+      </button>
+    </view>
+
+  </view>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+
+// 定义音频上下文对象（由于 UTS 严格的类型推导，我们声明为全局变量或使用标准实例）
+let audioContext : InnerAudioContext | null = null
+
+const availableCities = ref(['陕西长武', '湖北武汉', '湖北宜昌'])
+const currentCity = ref('陕西长武')
+
+const streetMap = {
+  '陕西长武': ['西门老街', '七五路十字', '南大街'],
+  '湖北武汉': ['江汉路商圈', '光谷步行街', '户部巷老街'],
+  '湖北宜昌': ['解放路步行街', '铁路坝', '西陵一路']
+}
+
+const currentStreets = computed(() => {
+  return streetMap[currentCity.value] || []
+})
+
+const activeStreetIndex = ref(0)
+
+// 在数据库中增加了 audioUrl (音频存放路径) 和 speaker (配音人) 字段
+const allShopsDatabase = ref([
+  { 
+    city: '陕西长武', 
+    street: '西门老街', 
+    name: '西门辣条印象', 
+    story: '校门口老两口摆摊的味道，金黄香辣', 
+    tags: ['长武辣条', '手工制作'], 
+    audioUrl: '/static/audio/laoshi_latiao.mp3', // 占位路径，明晚教你怎么放文件
+    speaker: '长武一中张老师',
+    minPrice: 15 
+  },
+  { 
+    city: '陕西长武', 
+    street: '南大街', 
+    name: '南大街正宗血条汤', 
+    story: '汤鲜味浓，热乎乎的豆腐和血条，游子魂牵梦绕', 
+    tags: ['血条汤', '长武正宗'], 
+    audioUrl: '/static/audio/laoshi_xuetiantang.mp3',
+    speaker: '高三一班班主任',
+    minPrice: 18 
+  },
+  { 
+    city: '陕西长武', 
+    street: '七五路十字', 
+    name: '七五路十字凉皮', 
+    story: '红油透亮，面皮筋道，酸辣爽口一绝', 
+    tags: ['米皮', '招牌红油'], 
+    audioUrl: '', // 如果暂时没有配音，就不显示语音标签
+    speaker: '',
+    minPrice: 10 
+  },
+  { city: '陕西长武', street: '七五路十字', name: '满意饭店私房菜', story: '长武老字号酒楼，招牌菜真空锁鲜寄出', tags: ['长武硬菜', '老字号'], audioUrl: '', speaker: '', minPrice: 38 },
+  { city: '湖北武汉', street: '江汉路商圈', name: '老江汉路热干面', story: '芝麻酱醇厚，面条劲道，这就是江城早晨的味道', tags: ['热干面', '精选芝麻酱'], audioUrl: '', speaker: '', minPrice: 8 },
+  { city: '湖北武汉', street: '户部巷老街', name: '户部巷三鲜豆皮', story: '外脆内软，糯米馅料十足，口口爆香', tags: ['三鲜豆皮', '武汉必吃'], audioUrl: '', speaker: '', minPrice: 12 },
+  { city: '湖北宜昌', street: '解放路步行街', name: '清江肥鱼馆', story: '宜昌清江招牌，鱼汤浓白如奶，极其鲜美', tags: ['清江肥鱼', '顺丰冷链'], audioUrl: '', speaker: '', minPrice: 88 },
+  { city: '湖北宜昌', street: '铁路坝', name: '铁路坝红油小面', story: '汤红面细，香辣过瘾，大块牛肉吃得爽', tags: ['红油小面', '宜昌特色'], audioUrl: '', speaker: '', minPrice: 15 }
+])
+
+const filteredShops = computed(() => {
+  const streetName = currentStreets.value[activeStreetIndex.value]
+  if (!streetName) return []
+  return allShopsDatabase.value.filter(shop => shop.city === currentCity.value && shop.street === streetName)
+})
+
+const onCityChange = (e : any) => {
+  const index = e.detail.value as number
+  currentCity.value = availableCities.value[index]
+  activeStreetIndex.value = 0
+  uni.showToast({ title: `已切换至 ${currentCity.value}`, icon: 'none' })
+}
+
+const switchStreet = (index : number) => {
+  activeStreetIndex.value = index
+}
+
+// 🔊 核心功能：调用系统底层播放语音
+const playVoice = (url : string, speaker : string) => {
+  if (!url) return
+  
+  uni.showToast({
+    title: `🔊 正在播放${speaker}的家乡寄语`,
+    icon: 'none'
+  })
+
+  // 如果之前有声音在播，先停掉，防止重音
+  if (audioContext != null) {
+    audioContext!.stop()
+  }
+
+  // 创建并播放音频
+  audioContext = uni.createInnerAudioContext()
+  audioContext!.src = url
+  audioContext!.play()
+  
+  audioContext!.onError((res) => {
+    // 提示：因为你现在 static 里还没放真实的 mp3，点击时会触发这个测试友好提示
+    uni.showModal({
+      title: '听觉彩蛋联调测试',
+      content: `音频组件调用成功！未来把【${speaker}】录好的长武方言 MP3 文件往磁盘里一放，这里就会直接响起来！`,
+      showCancel: false
+    })
+  })
+}
+
+// 🚀 修改主页的进店交互：实现携带参数的跨页面原生跳转
+const enterShop = (shopName : string) => {
+  // 把中文店名编码，防止传输变乱码
+  const encodedName = encodeURIComponent(shopName)
+  
+  uni.navigateTo({
+    // 🌟 注意这里的参数名改成了 shopName
+    url: `/pages/shop/shop?shopName=${encodedName}`,
+    success: () => {
+      console.log('成功进入老店页面')
+    },
+    fail: (err) => {
+      console.error('跳转失败，请检查 pages.json 是否登记', err)
+    }
+  })
+}
+</script>
+
+<style scoped>
+/* 原有电商样式完美保留 */
+.app-container { display: flex; flex-direction: column; height: 100vh; background-color: #f7f8fa; }
+.header-section { background-color: #ffffff; padding: 20rpx 24rpx; border-bottom: 1px solid #f1f1f1; }
+.location-box { display: flex; align-items: center; margin-bottom: 16rpx; }
+.location-icon { font-size: 32rpx; }
+.city-selector { display: flex; align-items: center; background-color: #fff3e0; padding: 6rpx 16rpx; border-radius: 20rpx; margin-left: 8rpx; }
+.location-text { font-size: 26rpx; font-weight: bold; color: #e65100; }
+.arrow-down { font-size: 18rpx; color: #e65100; margin-left: 8rpx; }
+.search-bar { background-color: #f1f2f6; border-radius: 30rpx; padding: 14rpx 24rpx; }
+.search-placeholder { font-size: 24rpx; color: #999; }
+.main-content { display: flex; flex: 1; overflow: hidden; margin-bottom: 110rpx; }
+.left-category-nav { width: 180rpx; background-color: #f8f9fa; border-right: 1px solid #eaeaea; }
+.nav-item { padding: 36rpx 16rpx; display: flex; justify-content: center; align-items: center; text-align: center; }
+.nav-item-active { background-color: #ffffff; border-left: 8rpx solid #e65100; }
+.nav-text { font-size: 24rpx; color: #555; line-height: 1.3; }
+.nav-text-active { color: #e65100; font-weight: bold; }
+.right-product-grid { flex: 1; background-color: #ffffff; padding: 20rpx; }
+.promo-banner { background: linear-gradient(135deg, #fff8e1, #ffecb3); border-radius: 16rpx; padding: 24rpx; margin-bottom: 24rpx; }
+.promo-title { font-size: 28rpx; font-weight: bold; color: #b71c1c; display: block; }
+.promo-subtitle { font-size: 22rpx; color: #5d4037; margin-top: 4rpx; display: block; }
+.grid-container { display: flex; flex-direction: row; flex-wrap: wrap; gap: 20rpx; }
+.shop-card { width: 245rpx; background-color: #ffffff; border-radius: 16rpx; border: 1px solid #ede7f6; overflow: hidden; box-shadow: 0 4rpx 10rpx rgba(0,0,0,0.02); display: flex; flex-direction: column; }
+.shop-image-placeholder { height: 180rpx; background-color: #efebe9; display: flex; justify-content: center; align-items: center; }
+.image-text { font-size: 24rpx; color: #a1887f; }
+.shop-info-box { padding: 16rpx; }
+.shop-name { font-size: 26rpx; font-weight: bold; color: #212121; display: block; }
+.shop-story { font-size: 20rpx; color: #795548; font-style: italic; margin: 10rpx 0; line-height: 1.4; display: block; }
+
+/* 🌟 新增的方言语音标签样式 */
+.voice-badge {
+  background-color: #e8f5e9;
+  border: 1px solid #81c784;
+  border-radius: 30rpx;
+  padding: 4rpx 12rpx;
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-bottom: 12rpx;
+}
+.voice-icon {
+  font-size: 22rpx;
+  color: #2e7d32;
+}
+.voice-text {
+  font-size: 18rpx;
+  color: #2e7d32;
+  font-weight: bold;
+  margin-left: 6rpx;
+}
+
+.tag-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6rpx; margin-bottom: 12rpx; }
+.goods-tag { font-size: 16rpx; color: #e65100; background-color: #fff3e0; padding: 2rpx 8rpx; border-radius: 6rpx; }
+.price-buy-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10rpx; }
+.shipping-tip { font-size: 20rpx; color: #2e7d32; font-weight: bold; }
+.add-cart-btn { background: linear-gradient(135deg, #ff9800, #e65100); padding: 6rpx 18rpx; border-radius: 20rpx; }
+.add-icon { color: #ffffff; font-size: 22rpx; font-weight: bold; }
+.empty-state { padding: 100rpx 0; text-align: center; }
+.empty-text { font-size: 24rpx; color: #bbb; }
+.bottom-cart-bar { position: fixed; bottom: 0; left: 0; right: 0; height: 110rpx; background-color: #ffffff; border-top: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; padding: 0 32rpx; z-index: 99; }
+.cart-left { display: flex; align-items: center; }
+.cart-emoji { font-size: 46rpx; margin-right: 16rpx; }
+.cart-price-info { display: flex; flex-direction: column; }
+.total-price { font-size: 28rpx; font-weight: bold; color: #333; }
+.delivery-tip { font-size: 18rpx; color: #888; }
+.checkout-btn { background: linear-gradient(135deg, #bf360c, #dd2c00); border-radius: 40rpx; padding: 0 36rpx; height: 72rpx; display: flex; justify-content: center; align-items: center; margin: 0; box-shadow: 0 4rpx 12rpx rgba(221, 44, 0, 0.2); }
+.checkout-text { color: #ffffff; font-size: 24rpx; font-weight: bold; }
+</style>

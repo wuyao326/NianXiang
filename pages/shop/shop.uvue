@@ -1,0 +1,182 @@
+<template>
+  <view class="shop-detail-container">
+    
+    <view class="shop-header">
+      <text class="shop-title">{{ shopName }}</text>
+      <text class="shop-notice">📢 本店所有商品均由老街店面现做，顺丰冷链直发全国</text>
+    </view>
+
+    <scroll-view class="goods-list" scroll-y="true">
+      <view class="goods-item" v-for="(goods, index) in shopGoods" :key="index">
+        <view class="goods-img-placeholder">
+          <text class="img-text">📷 宝贝实拍</text>
+        </view>
+        <view class="goods-info">
+          <text class="goods-name">{{ goods.name }}</text>
+          <text class="goods-spec">规格：{{ goods.spec }}</text>
+          <view class="price-row">
+            <text class="goods-price">￥{{ goods.price }}</text>
+            <button class="buy-now-btn" @click="orderGoods(goods.name, goods.price)">
+              <text class="btn-text">立即下单</text>
+            </button>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+
+  </view>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+
+const shopName = ref('')
+const shopGoods = ref<Array<UTSJSONObject>>([])
+
+onLoad((options : any) => {
+  // 1. 极其兼容的兼容写法：不管传过来是 Map 还是普通对象，我们直接转成普通 JSON 对象
+  const resObj = options as UTSJSONObject
+  
+  // 2. 拿到传过来的店名
+  let rawName = resObj['shopName'] as string
+  
+  if (rawName != null) {
+    // 3. 尝试解码，如果本身没加密，decode 也不影响它
+    shopName.value = decodeURIComponent(rawName)
+    
+    // 4. 去加载商品
+    loadShopGoods(shopName.value)
+  }
+})
+
+const loadShopGoods = (name : string) => {
+  // 打印日志，方便我们在 Console 里看它到底接收到了什么
+  console.log("当前详情页成功接收到的店名是: " + name)
+  
+  // 🌟 这里用 indexOf 或者直接包含判断，防止有空格或特殊字符导致匹配失败
+  if (name.indexOf('辣条') >= 0) {
+    shopGoods.value = [
+      { name: '经典手工辣条（大包）', spec: '约500g/纯手工', price: 15 },
+      { name: '儿时记忆辣片（劲辣）', spec: '约300g/片片入味', price: 10 },
+      { name: '西门招牌特辣组合装', spec: '辣条+辣片 游子专享', price: 23 }
+    ]
+  } else if (name.indexOf('血条汤') >= 0) {
+    shopGoods.value = [
+      { name: '正宗血条汤真空锁鲜装', spec: '含核心汤底+独立血条包', price: 18 },
+      { name: '血条汤双人解馋团购套餐', spec: '足足两份量/顺丰直发', price: 35 }
+    ]
+  } else if (name.indexOf('凉皮') >= 0) {
+    shopGoods.value = [
+      { name: '七五路十字大米面皮', spec: '含独家红油泼辣子包', price: 10 },
+      { name: '劲道擀面皮（超爽过瘾）', spec: '手工酸辣口', price: 12 }
+    ]
+  } else {
+    // 兜底数据，确保不管怎样都不会白屏
+    shopGoods.value = [
+      { name: '特色家乡味道组合拳', spec: '全真空包装', price: 30 },
+      { name: '老街掌柜精心推荐特产', spec: '顺丰冷链直发', price: 50 }
+    ]
+  }
+}
+
+const orderGoods = (gName : string, price : number) => {
+  uni.showModal({
+    title: '安全私密下单提示',
+    content: `您已选择：【${gName}】\n应付金额：￥${price}\n\n点击确定后，请长按保存稍后弹出的【念乡优选官方赞赏码】进行合规匿名付款，付款时务必备注您的电话！`
+  })
+}
+</script>
+
+<style scoped>
+.shop-detail-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background-color: #fcfcfc;
+}
+.shop-header {
+  background: linear-gradient(135deg, #424242, #212121);
+  padding: 40rpx 30rpx;
+}
+.shop-title {
+  font-size: 36rpx;
+  font-weight: bold;
+  color: #ffffff;
+}
+.shop-notice {
+  font-size: 20rpx;
+  color: #ffb74d;
+  margin-top: 10rpx;
+  display: block;
+}
+.goods-list {
+  flex: 1;
+  padding: 24rpx;
+}
+.goods-item {
+  background-color: #ffffff;
+  border-radius: 16rpx;
+  padding: 20rpx;
+  margin-bottom: 24rpx;
+  display: flex;
+  flex-direction: row;
+  border: 1px solid #f1f1f1;
+}
+.goods-img-placeholder {
+  width: 160rpx;
+  height: 160rpx;
+  background-color: #f5f5f5;
+  border-radius: 12rpx;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.img-text {
+  font-size: 20rpx;
+  color: #ccc;
+}
+.goods-info {
+  flex: 1;
+  margin-left: 24rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.goods-name {
+  font-size: 28rpx;
+  font-weight: bold;
+  color: #333;
+}
+.goods-spec {
+  font-size: 22rpx;
+  color: #999;
+  margin-top: 6rpx;
+}
+.price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16rpx;
+}
+.goods-price {
+  font-size: 32rpx;
+  font-weight: bold;
+  color: #dd2c00;
+}
+.buy-now-btn {
+  background-color: #dd2c00;
+  border-radius: 30rpx;
+  padding: 0 24rpx;
+  height: 54rpx;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+}
+.btn-text {
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: bold;
+}
+</style>
